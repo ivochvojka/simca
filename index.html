@@ -15,7 +15,6 @@
   h2 { font-size: 1.7rem; }
   p { margin: .7rem 0 0; }
   .instructions { color: #cacaca; }
-  .panel { background: #202020; border: 1px solid #484848; border-radius: 1rem; padding: clamp(1rem, 4vw, 1.8rem); }
   button { font: inherit; cursor: pointer; }
   .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
   .actions button { border-radius: .5rem; padding: .6rem .9rem; border: 1px solid #787878; color: inherit; background: transparent; }
@@ -42,9 +41,17 @@
   .shelf-link { display: block; border-radius: .65rem; cursor: zoom-in; }
   .shelf-link:focus-visible { outline: 3px solid #ff969b; outline-offset: 3px; }
   .shelf-photo { display: block; width: 100%; height: auto; border: 1px solid #555; border-radius: inherit; }
-  #gift { text-align: center; background: #303030; color: #f5f5f5; }
-  #gift button { margin: 1rem auto 0; color: #f5f5f5; }
-  #gift button:focus-visible { outline-color: #a82029; }
+  body.gift-open { overflow: hidden; }
+  .gallery { position: fixed; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: #0c0c0c; }
+  .gallery[hidden] { display: none; }
+  .gallery-stage { min-height: 0; display: grid; place-items: center; touch-action: pan-y; user-select: none; }
+  .gallery-stage img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+  .gallery-footer { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .75rem; padding: .8rem max(1rem, env(safe-area-inset-right)) max(.85rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); background: #161616; border-top: 1px solid #363636; }
+  .gallery-caption { text-align: center; }
+  .gallery-caption h2 { font-size: clamp(1.15rem, 4.5vw, 2rem); }
+  .gallery-caption p { margin: .25rem 0 0; font-size: .75rem; color: #c9c9c9; }
+  .gallery-caption a { color: inherit; }
+  .gallery-footer button { display: grid; place-items: center; width: clamp(2.75rem, 7vw, 3.5rem); aspect-ratio: 1; border-radius: 50%; border: 1px solid #656565; color: #fff; background: #292929; font-size: 1.6rem; line-height: 1; }
 </style>
 </head>
 <body>
@@ -70,21 +77,102 @@
     </form>
   </section>
 
-  <section class="panel" id="gift" aria-labelledby="gift-title" hidden>
-    <h2 id="gift-title" tabindex="-1">Obálka je otevřená!</h2>
-    <p>Sem později přijde překvapení.</p>
-    <div class="actions"><button id="replay" type="button">Hrát znovu</button></div>
-  </section>
 </main>
+<section class="gallery" id="gift" aria-label="Překvapení" tabindex="-1" hidden>
+  <div class="gallery-stage" id="gallery-stage">
+    <img id="gift-image" alt="" draggable="false">
+  </div>
+  <div class="gallery-footer">
+    <button id="gift-previous" type="button" aria-label="Předchozí snímek">‹</button>
+    <div class="gallery-caption">
+      <div aria-live="polite">
+        <h2 id="gift-title"></h2>
+        <p id="gift-count"></p>
+      </div>
+      <p id="gift-credit"><a id="gift-source"></a> · <a id="gift-license"></a><span id="gift-resized"> · upravená velikost</span></p>
+    </div>
+    <button id="gift-next" type="button" aria-label="Další snímek">›</button>
+  </div>
+</section>
 <script>
   const solution = '5185';
-  const puzzle = document.querySelector('#puzzle');
+  const puzzle = document.querySelector('main');
   const gift = document.querySelector('#gift');
   const wheels = document.querySelector('#wheels');
   const safeStatus = document.querySelector('#safe-status');
 
+  const unlockCookie = 'starfield_library_unlocked=1';
+  const cookiePath = new URL('./', location.href).pathname;
+  const photos = [
+    { file: 'hluboka.jpg', title: 'Zámek Hluboká', alt: 'Bílé věže zámku Hluboká nad Vltavou', author: 'Martina Pařízková', source: 'Hluboká_-_zámek.jpg', license: '3.0' },
+    { file: 'ohrada.jpg', title: 'Zámek Ohrada', alt: 'Průčelí loveckého zámku Ohrada', author: 'Jitka Erbenová (cheva)', source: 'Lovecký_zámek_Ohrada_-_průčelí.jpg', license: '3.0' },
+    { file: 'zoo.jpg', title: 'Zoo Hluboká', alt: 'Vstup do Zoo Hluboká u zámku Ohrada', author: 'Zoo Hluboka', source: 'Vstup_Zoo_Hluboká.jpg', license: '4.0' },
+    { file: 'sauna.jpg', title: 'Sauna', alt: 'Dřevěné lavice ve finské sauně', author: 'Arto J', source: 'Finnish_Sauna_-_Benches_-_panoramio.jpg', license: '3.0' },
+    { file: 'spanek.jpg', title: 'Dobrou noc', alt: 'Dva senioři spí pod peřinou v manželské posteli' },
+  ];
+  const giftImage = document.querySelector('#gift-image');
+  const giftTitle = document.querySelector('#gift-title');
+  const giftCount = document.querySelector('#gift-count');
+  const giftCredit = document.querySelector('#gift-credit');
+  const giftSource = document.querySelector('#gift-source');
+  const giftLicense = document.querySelector('#gift-license');
+  const giftResized = document.querySelector('#gift-resized');
+  const galleryStage = document.querySelector('#gallery-stage');
+  let photoIndex = 0;
+  let swipeStart = null;
+
+  function showPhoto(index) {
+    photoIndex = (index + photos.length) % photos.length;
+    const photo = photos[photoIndex];
+    giftImage.src = 'assets/gift/' + photo.file;
+    giftImage.alt = photo.alt;
+    giftTitle.textContent = photo.title;
+    giftCount.textContent = `${photoIndex + 1} / ${photos.length}`;
+    giftCredit.hidden = !photo.source;
+    giftResized.hidden = photoIndex === 0;
+    if (photo.source) {
+      giftSource.textContent = photo.author;
+      giftSource.href = 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(photo.source);
+      giftLicense.textContent = 'CC BY-SA ' + photo.license;
+      giftLicense.href = 'https://creativecommons.org/licenses/by-sa/' + photo.license + '/';
+    }
+  }
+
+  function openGift() {
+    showPhoto(0);
+    puzzle.hidden = true;
+    gift.hidden = false;
+    document.body.classList.add('gift-open');
+    gift.focus();
+  }
+
+  document.querySelector('#gift-previous').addEventListener('click', () => showPhoto(photoIndex - 1));
+  document.querySelector('#gift-next').addEventListener('click', () => showPhoto(photoIndex + 1));
+  gift.addEventListener('keydown', event => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    showPhoto(photoIndex + (event.key === 'ArrowRight' ? 1 : -1));
+  });
+  galleryStage.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    swipeStart = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    galleryStage.setPointerCapture(event.pointerId);
+  });
+  galleryStage.addEventListener('pointerup', event => {
+    if (swipeStart?.id !== event.pointerId) return;
+    const dx = event.clientX - swipeStart.x;
+    const dy = event.clientY - swipeStart.y;
+    swipeStart = null;
+    if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy)) {
+      showPhoto(photoIndex + (dx < 0 ? 1 : -1));
+    }
+  });
+  galleryStage.addEventListener('lostpointercapture', event => {
+    if (swipeStart?.id === event.pointerId) swipeStart = null;
+  });
+
   const digits = [0, 0, 0, 0];
-  const wheelSetters = digits.map((_, index) => {
+  digits.forEach((_, index) => {
     const roller = document.createElement('div');
     roller.className = 'roller';
     roller.tabIndex = 0;
@@ -152,7 +240,6 @@
     });
 
     setDigit(0);
-    return setDigit;
   });
 
   document.querySelector('#safe').addEventListener('submit', event => {
@@ -161,17 +248,12 @@
       safeStatus.textContent = 'Trezor je pořád zamčený. Zkus jiný kód.';
       return;
     }
-    puzzle.hidden = true;
-    gift.hidden = false;
-    document.querySelector('#gift-title').focus();
+    const secure = location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `${unlockCookie}; Path=${cookiePath}; Max-Age=31536000; SameSite=Lax${secure}`;
+    openGift();
   });
 
-  document.querySelector('#replay').addEventListener('click', () => {
-    wheelSetters.forEach(setDigit => setDigit(0));
-    gift.hidden = true;
-    puzzle.hidden = false;
-    document.querySelector('#page-title').focus();
-  });
+  if (document.cookie.split(';').some(cookie => cookie.trim() === unlockCookie)) openGift();
 </script>
 </body>
 </html>
