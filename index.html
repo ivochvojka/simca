@@ -36,7 +36,10 @@
   .roller:focus-visible { outline: 3px solid #ff969b; outline-offset: 2px; }
   .safe .actions { justify-content: center; }
   .safe .actions .primary { border-color: #ef626a; background: linear-gradient(#c72d36, #a51b26); color: #ffffff; box-shadow: 0 2px 0 #66121a; }
-  #safe-status { min-height: 1.5em; color: #ff969b; }
+  #safe-status { margin: 0; color: #ffe4e5; }
+  .safe.invalid-code .safe-body { border-color: #ff797e; box-shadow: inset 0 0 0 1px #ff797e, 0 .55rem 0 #151515, 0 .9rem 1.4rem #000000aa; }
+  .safe.invalid-code .roller { box-shadow: inset 0 0 0 2px #ff797e; }
+  .safe.invalid-code #safe-status { margin-top: .9rem; padding: .5rem; border: 1px solid #ff797e; border-radius: .4rem; background: #651d25; font-weight: 700; }
   button:focus-visible { outline: 3px solid #ff969b; outline-offset: 3px; }
   .shelf-link { display: block; border-radius: .65rem; cursor: zoom-in; }
   .shelf-link:focus-visible { outline: 3px solid #ff969b; outline-offset: 3px; }
@@ -44,14 +47,15 @@
   body.gift-open { overflow: hidden; }
   .gallery { position: fixed; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: #0c0c0c; }
   .gallery[hidden] { display: none; }
-  .gallery-stage { min-height: 0; display: grid; place-items: center; touch-action: pan-y; user-select: none; }
-  .gallery-stage img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
-  .gallery-footer { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .75rem; padding: .8rem max(1rem, env(safe-area-inset-right)) max(.85rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); background: #161616; border-top: 1px solid #363636; }
-  .gallery-caption { text-align: center; }
-  .gallery-caption h2 { font-size: clamp(1.15rem, 4.5vw, 2rem); }
-  .gallery-caption p { margin: .25rem 0 0; font-size: .75rem; color: #c9c9c9; }
-  .gallery-caption a { color: inherit; }
-  .gallery-footer button { display: grid; place-items: center; width: clamp(2.75rem, 7vw, 3.5rem); aspect-ratio: 1; border-radius: 50%; border: 1px solid #656565; color: #fff; background: #292929; font-size: 1.6rem; line-height: 1; }
+  .gallery-stage { min-height: 0; display: grid; place-items: center; container-type: size; touch-action: pan-y; user-select: none; }
+  .gallery-frame { position: relative; width: min(100cqw, calc(100cqh * var(--photo-ratio, 1.33333))); aspect-ratio: var(--photo-ratio, 1.33333); }
+  .gallery-frame img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .gallery-frame button { position: absolute; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: clamp(2.75rem, 7vw, 3.5rem); aspect-ratio: 1; border-radius: 50%; border: 1px solid #ffffff80; color: #fff; background: #151515df; font-size: 1.6rem; line-height: 1; }
+  #gift-previous { left: .65rem; }
+  #gift-next { right: .65rem; }
+  .gallery-footer { padding: .4rem 1rem max(.5rem, env(safe-area-inset-bottom)); text-align: center; background: #161616; color: #c9c9c9; }
+  .gallery-footer p { margin: 0; font-size: .75rem; }
+  .gallery-footer a { color: inherit; }
 </style>
 </head>
 <body>
@@ -71,47 +75,45 @@
         <div class="safe-door">
           <div class="wheels" id="wheels" role="group" aria-label="Čtyřmístný kód" aria-describedby="wheel-help"></div>
           <div class="actions"><button class="primary" type="submit">Odemknout trezor</button></div>
+          <p id="safe-status" role="status"></p>
         </div>
       </div>
-      <p id="safe-status" role="status"></p>
     </form>
   </section>
 
 </main>
 <section class="gallery" id="gift" aria-label="Překvapení" tabindex="-1" hidden>
   <div class="gallery-stage" id="gallery-stage">
-    <img id="gift-image" alt="" draggable="false">
+    <div class="gallery-frame" id="gallery-frame">
+      <img id="gift-image" alt="" draggable="false">
+      <button id="gift-previous" type="button" aria-label="Předchozí snímek">‹</button>
+      <button id="gift-next" type="button" aria-label="Další snímek">›</button>
+    </div>
   </div>
   <div class="gallery-footer">
-    <button id="gift-previous" type="button" aria-label="Předchozí snímek">‹</button>
-    <div class="gallery-caption">
-      <div aria-live="polite">
-        <h2 id="gift-title"></h2>
-        <p id="gift-count"></p>
-      </div>
-      <p id="gift-credit"><a id="gift-source"></a> · <a id="gift-license"></a><span id="gift-resized"> · upravená velikost</span></p>
-    </div>
-    <button id="gift-next" type="button" aria-label="Další snímek">›</button>
+    <p id="gift-count" aria-live="polite"></p>
+    <p id="gift-credit"><a id="gift-source"></a> · <a id="gift-license"></a><span id="gift-resized"> · upravená velikost</span></p>
   </div>
 </section>
 <script>
   const solution = '5185';
   const puzzle = document.querySelector('main');
   const gift = document.querySelector('#gift');
+  const safe = document.querySelector('#safe');
   const wheels = document.querySelector('#wheels');
   const safeStatus = document.querySelector('#safe-status');
 
   const unlockCookie = 'starfield_library_unlocked=1';
   const cookiePath = new URL('./', location.href).pathname;
   const photos = [
-    { file: 'hluboka.jpg', title: 'Zámek Hluboká', alt: 'Bílé věže zámku Hluboká nad Vltavou', author: 'Martina Pařízková', source: 'Hluboká_-_zámek.jpg', license: '3.0' },
-    { file: 'ohrada.jpg', title: 'Zámek Ohrada', alt: 'Průčelí loveckého zámku Ohrada', author: 'Jitka Erbenová (cheva)', source: 'Lovecký_zámek_Ohrada_-_průčelí.jpg', license: '3.0' },
-    { file: 'zoo.jpg', title: 'Zoo Hluboká', alt: 'Vstup do Zoo Hluboká u zámku Ohrada', author: 'Zoo Hluboka', source: 'Vstup_Zoo_Hluboká.jpg', license: '4.0' },
-    { file: 'sauna.jpg', title: 'Sauna', alt: 'Dřevěné lavice ve finské sauně', author: 'Arto J', source: 'Finnish_Sauna_-_Benches_-_panoramio.jpg', license: '3.0' },
-    { file: 'spanek.jpg?v=2', title: 'Dobrou noc', alt: 'Prázdná postel, vycházková hůl a sklenice se zubní protézou na nočním stolku' },
+    { file: 'hluboka.jpg', ratio: 720 / 521, alt: 'Bílé věže zámku Hluboká nad Vltavou', author: 'Martina Pařízková', source: 'Hluboká_-_zámek.jpg', license: '3.0' },
+    { file: 'ohrada.jpg', ratio: 4 / 3, alt: 'Průčelí loveckého zámku Ohrada', author: 'Jitka Erbenová (cheva)', source: 'Lovecký_zámek_Ohrada_-_průčelí.jpg', license: '3.0' },
+    { file: 'zoo.jpg', ratio: 1600 / 1066, alt: 'Vstup do Zoo Hluboká u zámku Ohrada', author: 'Zoo Hluboka', source: 'Vstup_Zoo_Hluboká.jpg', license: '4.0' },
+    { file: 'sauna.jpg', ratio: 4 / 3, alt: 'Dřevěné lavice ve finské sauně', author: 'Arto J', source: 'Finnish_Sauna_-_Benches_-_panoramio.jpg', license: '3.0' },
+    { file: 'spanek.jpg?v=2', ratio: 4 / 3, alt: 'Prázdná postel, vycházková hůl a sklenice se zubní protézou na nočním stolku' },
   ];
   const giftImage = document.querySelector('#gift-image');
-  const giftTitle = document.querySelector('#gift-title');
+  const galleryFrame = document.querySelector('#gallery-frame');
   const giftCount = document.querySelector('#gift-count');
   const giftCredit = document.querySelector('#gift-credit');
   const giftSource = document.querySelector('#gift-source');
@@ -126,7 +128,7 @@
     const photo = photos[photoIndex];
     giftImage.src = 'assets/gift/' + photo.file;
     giftImage.alt = photo.alt;
-    giftTitle.textContent = photo.title;
+    galleryFrame.style.setProperty('--photo-ratio', photo.ratio);
     giftCount.textContent = `${photoIndex + 1} / ${photos.length}`;
     giftCredit.hidden = !photo.source;
     giftResized.hidden = photoIndex === 0;
@@ -153,7 +155,7 @@
     event.preventDefault();
     showPhoto(photoIndex + (event.key === 'ArrowRight' ? 1 : -1));
   });
-  galleryStage.addEventListener('pointerdown', event => {
+  giftImage.addEventListener('pointerdown', event => {
     if (!event.isPrimary || event.button !== 0) return;
     swipeStart = { id: event.pointerId, x: event.clientX, y: event.clientY };
     galleryStage.setPointerCapture(event.pointerId);
@@ -202,6 +204,7 @@
       digits[index] = digit;
       roller.setAttribute('aria-valuenow', digit);
       draw(digit);
+      safe.classList.remove('invalid-code');
       safeStatus.textContent = '';
     }
 
@@ -242,10 +245,11 @@
     setDigit(0);
   });
 
-  document.querySelector('#safe').addEventListener('submit', event => {
+  safe.addEventListener('submit', event => {
     event.preventDefault();
     if (digits.join('') !== solution) {
-      safeStatus.textContent = 'Trezor je pořád zamčený. Zkus jiný kód.';
+      safe.classList.add('invalid-code');
+      safeStatus.textContent = 'Nesprávný kód. Zkus to znovu.';
       return;
     }
     const secure = location.protocol === 'https:' ? '; Secure' : '';
