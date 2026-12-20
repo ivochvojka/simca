@@ -45,7 +45,7 @@
   .shelf-link:focus-visible { outline: 3px solid #ff969b; outline-offset: 3px; }
   .shelf-photo { display: block; width: 100%; height: auto; border: 1px solid #555; border-radius: inherit; }
   body.gift-open { overflow: hidden; }
-  .gallery { position: fixed; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: #0c0c0c; }
+  .gallery { position: fixed; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr); background: #0c0c0c; }
   .gallery[hidden] { display: none; }
   .gallery-stage { min-height: 0; display: grid; place-items: center; container-type: size; touch-action: pan-y; user-select: none; }
   .gallery-frame { position: relative; width: min(100cqw, calc(100cqh * var(--photo-ratio, 1.33333))); aspect-ratio: var(--photo-ratio, 1.33333); }
@@ -53,9 +53,15 @@
   .gallery-frame button { position: absolute; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: clamp(2.75rem, 7vw, 3.5rem); aspect-ratio: 1; border-radius: 50%; border: 1px solid #ffffff80; color: #fff; background: #151515df; font-size: 1.6rem; line-height: 1; }
   #gift-previous { left: .65rem; }
   #gift-next { right: .65rem; }
-  .gallery-footer { padding: .4rem 1rem max(.5rem, env(safe-area-inset-bottom)); text-align: center; background: #161616; color: #c9c9c9; }
-  .gallery-footer p { margin: 0; font-size: .75rem; }
-  .gallery-footer a { color: inherit; }
+  #gift-image[hidden] { display: none; }
+  .gallery-frame.intro { width: 100%; height: 100%; aspect-ratio: auto; display: grid; place-items: center; background: radial-gradient(ellipse at center, #46151d, #160e11 62%, #0c0c0c); }
+  #weekend { text-align: center; font: italic min(9cqw, 18cqh) / 1.12 Georgia, serif; color: #fff3e7; }
+  #weekend::after { content: "♥"; display: block; font: normal .38em Georgia, serif; color: #ed6470; margin-top: .9em; }
+  #gift-credit { position: absolute; top: max(.75rem, env(safe-area-inset-top)); right: max(.75rem, env(safe-area-inset-right)); text-align: right; }
+  #gift-credit summary { display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; background: #111b; border-radius: 50%; cursor: pointer; font: italic bold 1.25rem Georgia, serif; }
+  #gift-credit summary::-webkit-details-marker { display: none; }
+  #gift-credit p { max-width: 85vw; padding: .8rem; background: #151515f5; border-radius: .5rem; font-size: .875rem; }
+  #gift-credit a { color: inherit; }
 </style>
 </head>
 <body>
@@ -85,15 +91,16 @@
 <section class="gallery" id="gift" aria-label="Překvapení" tabindex="-1" hidden>
   <div class="gallery-stage" id="gallery-stage">
     <div class="gallery-frame" id="gallery-frame">
-      <img id="gift-image" alt="" draggable="false">
+      <h2 id="weekend">Romantický <br>víkend</h2>
+      <img id="gift-image" alt="" draggable="false" hidden>
       <button id="gift-previous" type="button" aria-label="Předchozí snímek">‹</button>
       <button id="gift-next" type="button" aria-label="Další snímek">›</button>
     </div>
   </div>
-  <div class="gallery-footer">
-    <p id="gift-count" aria-live="polite"></p>
-    <p id="gift-credit"><a id="gift-source"></a> · <a id="gift-license"></a><span id="gift-resized"> · upravená velikost</span></p>
-  </div>
+  <details id="gift-credit" hidden>
+    <summary aria-label="Autor a licence fotografie">i</summary>
+    <p><a id="gift-source"></a> · <a id="gift-license"></a><span id="gift-resized"> · upravená velikost</span></p>
+  </details>
 </section>
 <script>
   const solution = '5185';
@@ -106,6 +113,7 @@
   const unlockCookie = 'starfield_library_unlocked=1';
   const cookiePath = new URL('./', location.href).pathname;
   const photos = [
+    { intro: true },
     { file: 'hluboka.jpg', ratio: 720 / 521, alt: 'Bílé věže zámku Hluboká nad Vltavou', author: 'Martina Pařízková', source: 'Hluboká_-_zámek.jpg', license: '3.0' },
     { file: 'ohrada.jpg', ratio: 4 / 3, alt: 'Průčelí loveckého zámku Ohrada', author: 'Jitka Erbenová (cheva)', source: 'Lovecký_zámek_Ohrada_-_průčelí.jpg', license: '3.0' },
     { file: 'zoo.jpg', ratio: 1600 / 1066, alt: 'Vstup do Zoo Hluboká u zámku Ohrada', author: 'Zoo Hluboka', source: 'Vstup_Zoo_Hluboká.jpg', license: '4.0' },
@@ -114,7 +122,7 @@
   ];
   const giftImage = document.querySelector('#gift-image');
   const galleryFrame = document.querySelector('#gallery-frame');
-  const giftCount = document.querySelector('#gift-count');
+  const weekend = document.querySelector('#weekend');
   const giftCredit = document.querySelector('#gift-credit');
   const giftSource = document.querySelector('#gift-source');
   const giftLicense = document.querySelector('#gift-license');
@@ -126,12 +134,17 @@
   function showPhoto(index) {
     photoIndex = (index + photos.length) % photos.length;
     const photo = photos[photoIndex];
+    giftCredit.open = false;
+    giftCredit.hidden = !photo.source;
+    galleryFrame.classList.toggle('intro', Boolean(photo.intro));
+    weekend.hidden = !photo.intro;
+    giftImage.hidden = Boolean(photo.intro);
+    if (photo.intro) return;
+
     giftImage.src = 'assets/gift/' + photo.file;
     giftImage.alt = photo.alt;
     galleryFrame.style.setProperty('--photo-ratio', photo.ratio);
-    giftCount.textContent = `${photoIndex + 1} / ${photos.length}`;
-    giftCredit.hidden = !photo.source;
-    giftResized.hidden = photoIndex === 0;
+    giftResized.hidden = photo.file === 'hluboka.jpg';
     if (photo.source) {
       giftSource.textContent = photo.author;
       giftSource.href = 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(photo.source);
@@ -155,7 +168,8 @@
     event.preventDefault();
     showPhoto(photoIndex + (event.key === 'ArrowRight' ? 1 : -1));
   });
-  giftImage.addEventListener('pointerdown', event => {
+  galleryStage.addEventListener('pointerdown', event => {
+    if (event.target.closest('button')) return;
     if (!event.isPrimary || event.button !== 0) return;
     swipeStart = { id: event.pointerId, x: event.clientX, y: event.clientY };
     galleryStage.setPointerCapture(event.pointerId);
